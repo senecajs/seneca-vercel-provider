@@ -111,3 +111,6 @@ test/local-config.js
 test/local-env.js
 
 dist
+
+# Tests compiled by npm test (tsc -p test).
+dist-test/

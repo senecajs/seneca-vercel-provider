@@ -1,7 +1,11 @@
 /* Copyright © 2022 Seneca Project Contributors, MIT License. */
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import * as Fs from 'fs'
 import * as Http from 'http'
+import * as Path from 'path'
 
 const Seneca = require('seneca')
 const SenecaMsgTest = require('seneca-msg-test')
@@ -9,7 +13,11 @@ const SenecaMsgTest = require('seneca-msg-test')
 import VercelProvider from '../src/vercel-provider'
 import VercelProviderDoc from '../src/VercelProvider-doc'
 
-const BasicMessages = require('./basic.messages.js')
+// npm test runs this file compiled, from dist-test/test. The fixture files
+// stay in test/.
+const TEST_DIR = Path.join(__dirname, '..', '..', 'test')
+
+const BasicMessages = require(Path.join(TEST_DIR, 'basic.messages.js'))
 
 // Live tests call the Vercel API. They need a Vercel token: test/local-env.js
 // (see local-env-template.js) or the environment variable VERCEL_USERTOKEN.
@@ -24,12 +32,12 @@ const CONFIG: any = {
 }
 
 // Get env vars from local-env.js.
-if (Fs.existsSync(__dirname + '/local-env.js')) {
-  Object.assign(ENV, require(__dirname + '/local-env.js'))
+if (Fs.existsSync(TEST_DIR + '/local-env.js')) {
+  Object.assign(ENV, require(TEST_DIR + '/local-env.js'))
 }
 // Get CONFIGS from local-config.js.
-if (Fs.existsSync(__dirname + '/local-config.js')) {
-  Object.assign(CONFIG, require(__dirname + '/local-config.js'))
+if (Fs.existsSync(TEST_DIR + '/local-config.js')) {
+  Object.assign(CONFIG, require(TEST_DIR + '/local-config.js'))
 }
 
 const LIVE = !!(ENV.VERCEL_USERTOKEN || process.env.VERCEL_USERTOKEN)
@@ -45,13 +53,13 @@ if (!LIVE) {
 
 let mock: MockVercelApi | null = null
 
-beforeAll(async () => {
+before(async () => {
   if (!LIVE) {
     mock = await makeMockVercelApi()
   }
 })
 
-afterAll(async () => {
+after(async () => {
   if (mock) {
     await mock.close()
   }
@@ -61,13 +69,13 @@ afterAll(async () => {
 describe('vercel-provider', () => {
 
   test('happy', async () => {
-    expect(VercelProvider).toBeDefined()
-    expect(VercelProviderDoc).toBeDefined()
+    assert.notEqual(VercelProvider, undefined)
+    assert.notEqual(VercelProviderDoc, undefined)
 
     const seneca = await makeSeneca()
 
-    expect(await seneca.post('sys:provider,provider:vercel,get:info'))
-      .toMatchObject({
+    assert.partialDeepStrictEqual(
+      await seneca.post('sys:provider,provider:vercel,get:info'), {
         ok: true,
         name: 'vercel',
       })
@@ -87,12 +95,12 @@ describe('vercel-provider', () => {
     const seneca = await makeSeneca()
 
     const list = await seneca.entity("provider/vercel/project").list$()
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
     if (mock) {
-      expect(list[0].id).toEqual(MOCK_PROJECT0_ID)
-      expect(mock.calls.map((c) => c.method + ' ' + c.path))
-        .toEqual(['GET /v9/projects'])
+      assert.equal(list[0].id, MOCK_PROJECT0_ID)
+      assert.deepEqual(mock.calls.map((c) => c.method + ' ' + c.path),
+        ['GET /v9/projects'])
     }
 
     await seneca.close()
@@ -104,13 +112,13 @@ describe('vercel-provider', () => {
     const seneca = await makeSeneca()
 
     const load = await seneca.entity("provider/vercel/project").load$(CONFIG.VERCEL_PROJECT_ID)
-    expect(null == load).toBeFalsy()
+    assert.ok(null != load)
 
     if (mock) {
-      expect(load.id).toEqual(MOCK_PROJECT0_ID)
-      expect(load.name).toEqual('mock-project')
-      expect(mock.calls.map((c) => c.method + ' ' + c.path))
-        .toEqual(['GET /v9/projects/' + MOCK_PROJECT0_ID])
+      assert.equal(load.id, MOCK_PROJECT0_ID)
+      assert.equal(load.name, 'mock-project')
+      assert.deepEqual(mock.calls.map((c) => c.method + ' ' + c.path),
+        ['GET /v9/projects/' + MOCK_PROJECT0_ID])
     }
 
     await seneca.close()
@@ -124,16 +132,16 @@ describe('vercel-provider', () => {
     const save = await seneca.entity("provider/vercel/project")
       .data$({ framework: 'nextjs' })
       .save$()
-    expect(save.id).toBeDefined()
-    expect(save.name).toEqual('mock-project')
-    expect(save.framework).toEqual('nextjs')
+    assert.notEqual(save.id, undefined)
+    assert.equal(save.name, 'mock-project')
+    assert.equal(save.framework, 'nextjs')
 
-    expect(mock!.calls.map((c) => c.method + ' ' + c.path))
-      .toEqual(['POST /v9/projects'])
+    assert.deepEqual(mock!.calls.map((c) => c.method + ' ' + c.path),
+      ['POST /v9/projects'])
 
     // The project name comes from the projectname key.
-    expect(mock!.calls[0].body)
-      .toEqual({ name: 'mock-project', framework: 'nextjs' })
+    assert.deepEqual(mock!.calls[0].body,
+      { name: 'mock-project', framework: 'nextjs' })
 
     await seneca.close()
   })
@@ -147,7 +155,7 @@ async function makeSeneca() {
     .use('@seneca/entity')
     .use('@seneca/env', {
       // debug: true,
-      file: [__dirname + '/local-env.js;?'],
+      file: [TEST_DIR + '/local-env.js;?'],
       var: {
         $VERCEL_USERTOKEN: String
       }
